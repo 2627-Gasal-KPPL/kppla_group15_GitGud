@@ -1,11 +1,3 @@
-# VERSION 2 = Code part 2 (Day 5 of docs/01_plan.md): adds add, move, delete,
-# Ctrl+C and save errors on top of version 1 (src/kanban_v1.py).
-# Testing 1 (docs/05_testing.md) found 5 bugs here, fixed in src/kanban_v3.py:
-#   B1 clamp_cursor allows column 3, so the app crashes right of Done (from version 1)
-#   B2 load_board does not keep a .bak copy of a broken file (from version 1)
-#   B3 add_task refuses a 100-character title (>= instead of >)
-#   B4 ask_title ignores Esc, so the task is still added
-#   B5 main does not catch Ctrl+C, so the app crashes
 """Kanban Board in the Terminal.
 
 The file has two layers (see docs/04_design.md):
@@ -15,6 +7,7 @@ The file has two layers (see docs/04_design.md):
 import curses
 import json
 import os
+import shutil
 
 FILE = "tasks.json"
 COLUMNS = ["todo", "doing", "done"]
@@ -62,6 +55,7 @@ def load_board(path):
             return board, ""
     except (OSError, ValueError):
         pass
+    shutil.copy(path, path + ".bak")
     return empty_board(), "Could not read " + path + ", saved a copy as " + path + ".bak"
 
 
@@ -79,7 +73,7 @@ def add_task(board, title):
     title = title.strip()
     if title == "":
         return "Title cannot be empty"
-    if len(title) >= MAX_TITLE_LENGTH:
+    if len(title) > MAX_TITLE_LENGTH:
         return "Title too long (max " + str(MAX_TITLE_LENGTH) + ")"
     tasks_in(board, FIRST_COLUMN).append({"title": title})
     return ""
@@ -100,7 +94,7 @@ def move_task(board, col, row, direction):
     if new_col > LAST_COLUMN:
         return col, row, "Already in Done"
     tasks_in(board, new_col).append(tasks.pop(row))
-    return new_col, len(tasks_in(board, new_col)) - 1, ""
+    return col, len(tasks_in(board, new_col)) - 1, ""
 
 
 def delete_task(board, col, row):
@@ -112,7 +106,7 @@ def delete_task(board, col, row):
 
 def clamp_cursor(board, col, row):
     """Keep the cursor on a real column and, if the column is not empty, a real task."""
-    col = max(FIRST_COLUMN, min(col, len(COLUMNS)))
+    col = max(FIRST_COLUMN, min(col, LAST_COLUMN))
     row = max(0, min(row, len(tasks_in(board, col)) - 1))
     return col, row
 
@@ -124,7 +118,7 @@ CTRL_C = 3  # on Windows, Ctrl+C can arrive as a key instead of a KeyboardInterr
 ENTER_KEYS = (10, 13, curses.KEY_ENTER)
 BACKSPACE_KEYS = (8, 127, curses.KEY_BACKSPACE)
 DELETE_KEYS = (curses.KEY_DC,) + BACKSPACE_KEYS  # Backspace too: Mac keyboards have no Delete key
-CONFIRM_KEYS = (ord("y"),) + ENTER_KEYS
+CONFIRM_KEYS = ENTER_KEYS
 MOVE_LEFT_KEYS = (curses.KEY_SLEFT, ord("["))  # [ and ] for terminals that swallow Shift+arrow
 MOVE_RIGHT_KEYS = (curses.KEY_SRIGHT, ord("]"))
 ARROW_STEPS = {  # key: (column step, row step)
@@ -197,6 +191,9 @@ def ask_title(screen):
         put(screen, height - 1, 1, "New task: " + title)
         screen.refresh()
         key = screen.getch()
+        if key == ESC:
+            title = None
+            break
         if key in ENTER_KEYS:
             break
         if key in BACKSPACE_KEYS:
@@ -280,7 +277,10 @@ def run(screen, board, message):
 def main(screen):
     curses.curs_set(0)
     board, message = load_board(FILE)
-    run(screen, board, message)
+    try:
+        run(screen, board, message)
+    except KeyboardInterrupt:
+        pass  # Ctrl+C quits like q does: the board is still saved below
     save(board)
 
 
