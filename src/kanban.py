@@ -1,3 +1,11 @@
+# VERSION 2 = Code part 2 (Day 5 of docs/01_plan.md): adds add, move, delete,
+# Ctrl+C and save errors on top of version 1 (src/kanban_v1.py).
+# Testing 1 (docs/05_testing.md) found 5 bugs here, fixed in src/kanban_v3.py:
+#   B1 clamp_cursor allows column 3, so the app crashes right of Done (from version 1)
+#   B2 load_board does not keep a .bak copy of a broken file (from version 1)
+#   B3 add_task refuses a 100-character title (>= instead of >)
+#   B4 ask_title ignores Esc, so the task is still added
+#   B5 main does not catch Ctrl+C, so the app crashes
 """Kanban Board in the Terminal.
 
 The file has two layers (see docs/04_design.md):
@@ -104,7 +112,7 @@ def delete_task(board, col, row):
 
 def clamp_cursor(board, col, row):
     """Keep the cursor on a real column and, if the column is not empty, a real task."""
-    col = max(FIRST_COLUMN, min(col, LAST_COLUMN))
+    col = max(FIRST_COLUMN, min(col, len(COLUMNS)))
     row = max(0, min(row, len(tasks_in(board, col)) - 1))
     return col, row
 
