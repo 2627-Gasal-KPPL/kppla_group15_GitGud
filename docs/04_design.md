@@ -107,3 +107,4 @@ Saved in `tasks.json`, in the folder the app runs from:
 | `main(screen)` | Load, run, save on quit or Ctrl+C | R5 |
 
 Example flow for "add task" (UC1): `n` -> `handle_add` -> `ask_title` -> `add_task` -> `save` -> `draw`.
+
