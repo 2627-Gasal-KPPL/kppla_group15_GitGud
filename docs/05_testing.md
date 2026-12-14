@@ -91,3 +91,23 @@ python -m unittest discover tests
 
 - B1 and B2 come from Code part 1 (board logic, saving and loading); B3-B5 from Code part 2.
 - **B3 was found only by a unit test:** T4 tests 101 characters, which is refused anyway. Only the boundary value 100 shows the bug. This is why boundary value analysis tests both sides of each edge.
+
+### Testing 2: after fixing B1-B5
+Test case T22 (cursor on an empty column) was added to `tests/test_system.py` before this run.
+
+| Tests | Passed | Failed |
+|-------|--------|--------|
+| System | 19 / 22 | T12, T15, T22 |
+| Unit | 27 / 29 | `test_move_right_goes_to_bottom_of_next_column_and_cursor_follows`, `test_move_left_from_doing_goes_to_todo` |
+
+B1-B5 are fixed: T5, T9, T20, T21 and the four unit tests that failed in Testing 1 now pass (regression testing shows the fixes broke nothing that passed before).
+
+| Bug | Found by | Actual result | Fault in the code | Fixed in |
+|-----|----------|---------------|-------------------|----------|
+| B6 | T12; unit: move right, move left | The task moved, but the cursor stayed in the old column and selected nothing | `move_task` returned the old `col` instead of `new_col` | Before Testing 3 |
+| B7 | T15 | Delete, `y` cancelled the delete: "Delete cancelled" | `CONFIRM_KEYS` held only Enter, not `y` | Before Testing 3 |
+| B8 | T22 | On an empty column "(empty)" was drawn, but not highlighted, so the cursor seemed lost | `draw_column` returned no cursor mark for an empty column | Before Testing 3 |
+
+- B6 is in Code part 1 (board logic); B7 and B8 are in Code part 2 (screen and main loop).
+- **B6 was found by both levels**, but the unit test points straight at `move_task`, while T12 shows only that the screen looks wrong.
+
