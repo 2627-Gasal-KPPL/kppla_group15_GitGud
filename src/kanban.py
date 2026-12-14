@@ -17,7 +17,7 @@ LAST_COLUMN = len(COLUMNS) - 1
 MAX_TITLE_LENGTH = 100
 MIN_WIDTH = 60
 MIN_HEIGHT = 15
-KEYS_LINE = "arrows select  shift+arrows move  n new  del delete  q quit"
+KEYS_LINE = "arrows select  shift+arrow move  n new  del delete  q quit"
 
 
 # ---------- 1. board logic (no curses) ----------
@@ -94,7 +94,7 @@ def move_task(board, col, row, direction):
     if new_col > LAST_COLUMN:
         return col, row, "Already in Done"
     tasks_in(board, new_col).append(tasks.pop(row))
-    return col, len(tasks_in(board, new_col)) - 1, ""
+    return new_col, len(tasks_in(board, new_col)) - 1, ""
 
 
 def delete_task(board, col, row):
@@ -118,7 +118,7 @@ CTRL_C = 3  # on Windows, Ctrl+C can arrive as a key instead of a KeyboardInterr
 ENTER_KEYS = (10, 13, curses.KEY_ENTER)
 BACKSPACE_KEYS = (8, 127, curses.KEY_BACKSPACE)
 DELETE_KEYS = (curses.KEY_DC,) + BACKSPACE_KEYS  # Backspace too: Mac keyboards have no Delete key
-CONFIRM_KEYS = ENTER_KEYS
+CONFIRM_KEYS = (ord("y"), ord("Y")) + ENTER_KEYS
 MOVE_LEFT_KEYS = (curses.KEY_SLEFT, ord("["))  # [ and ] for terminals that swallow Shift+arrow
 MOVE_RIGHT_KEYS = (curses.KEY_SRIGHT, ord("]"))
 ARROW_STEPS = {  # key: (column step, row step)
@@ -127,6 +127,14 @@ ARROW_STEPS = {  # key: (column step, row step)
     curses.KEY_UP: (0, -1),
     curses.KEY_DOWN: (0, 1),
 }
+
+
+def read_key(screen):
+    """Read one key. Ctrl+C quits from anywhere (main loop, title prompt, delete prompt)."""
+    key = screen.getch()
+    if key == CTRL_C:
+        raise KeyboardInterrupt
+    return key
 
 
 def put(screen, y, x, text, attr=0):
@@ -143,7 +151,9 @@ def put(screen, y, x, text, attr=0):
 def draw_column(screen, tasks, x, col_width, visible_rows, selected_row):
     """Draw one column's tasks. selected_row is None when this is not the active column."""
     if len(tasks) == 0:
-        put(screen, 2, x, "(empty)", curses.A_DIM)
+        # Highlight "(empty)" when this column is active, so the cursor never disappears.
+        attr = curses.A_REVERSE if selected_row is not None else curses.A_DIM
+        put(screen, 2, x, "(empty)", attr)
     # Scroll so the selected task is always on screen.
     first = 0
     if selected_row is not None and selected_row >= visible_rows:
@@ -190,7 +200,7 @@ def ask_title(screen):
         put(screen, height - 1, 1, " " * (width - 2))
         put(screen, height - 1, 1, "New task: " + title)
         screen.refresh()
-        key = screen.getch()
+        key = read_key(screen)
         if key == ESC:
             title = None
             break
@@ -242,7 +252,7 @@ def handle_delete(screen, board, col, row):
     if len(tasks) == 0:
         return row, "No task selected"
     draw(screen, board, col, row, 'Delete "' + tasks[row]["title"] + '"? (y/n)')
-    if screen.getch() not in CONFIRM_KEYS:
+    if read_key(screen) not in CONFIRM_KEYS:
         return row, "Delete cancelled"
     row = delete_task(board, col, row)
     return row, save(board) or "Task deleted"
@@ -253,9 +263,9 @@ def run(screen, board, message):
     col, row = clamp_cursor(board, FIRST_COLUMN, 0)
     while True:
         draw(screen, board, col, row, message)
-        key = screen.getch()
+        key = read_key(screen)
         message = ""
-        if key in (ord("q"), CTRL_C):
+        if key == ord("q"):
             return
         elif key == curses.KEY_RESIZE:
             pass  # the next draw() uses the new size
@@ -276,6 +286,12 @@ def run(screen, board, message):
 
 def main(screen):
     curses.curs_set(0)
+    try:
+        # Raw mode: Ctrl+C arrives as key 3 instead of a signal. On Windows the
+        # signal never interrupts a waiting getch(), so Ctrl+C used to do nothing.
+        curses.raw()
+    except curses.error:
+        pass
     board, message = load_board(FILE)
     try:
         run(screen, board, message)
